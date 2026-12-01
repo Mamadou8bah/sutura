@@ -5,6 +5,7 @@
 *.log
 *.tsbuildinfo
 node_modules/
+.vercel/
 __pycache__/
 *.py[cod]
 **/.expo-web-test*/

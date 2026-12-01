@@ -3,8 +3,8 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-na
 import { Ionicons } from "@expo/vector-icons";
 
 /** Familiar camera controls, kept outside CameraView for Android compatibility. */
-export function ScannerChrome({ children, height, ready, torch, onToggle, label }: {
-  children: ReactNode; height: number; ready: boolean; torch: boolean; onToggle: () => void; label: string;
+export function ScannerChrome({ children, height, ready, torch, onToggle, label, torchAvailable = true }: {
+  children: ReactNode; height: number; ready: boolean; torch: boolean; onToggle: () => void; label: string; torchAvailable?: boolean;
 }) {
   const {fontScale=1}=useWindowDimensions();
   const largeText=fontScale>1.3;
@@ -20,7 +20,7 @@ export function ScannerChrome({ children, height, ready, torch, onToggle, label 
       <View style={[styles.shade,{flex:1.6,minHeight:largeText?120:100}]}/>
     </View>
     <View pointerEvents="none" style={styles.caption}><Text style={styles.captionText}>{largeText?"Align QR code":label}</Text></View>
-    <View style={styles.controls}>
+    {torchAvailable && <View style={styles.controls}>
       <Pressable accessibilityRole="button" accessibilityLabel={torch ? "Turn off flashlight" : "Turn on flashlight"}
         accessibilityHint="Lights up the QR code" accessibilityState={{selected:torch,disabled:!ready}}
         disabled={!ready} onPress={onToggle} android_ripple={{color:torch?"#d4d4d8":"#52525b",borderless:true}}
@@ -28,7 +28,7 @@ export function ScannerChrome({ children, height, ready, torch, onToggle, label 
         <Ionicons name={torch?"flash":"flash-outline"} size={25} color={torch?"#111111":"#ffffff"}/>
       </Pressable>
       <Text style={styles.controlLabel}>{torch ? "Flashlight on" : "Flashlight"}</Text>
-    </View>
+    </View>}
   </View>;
 }
 const styles=StyleSheet.create({

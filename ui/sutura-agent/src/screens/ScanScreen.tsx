@@ -3,7 +3,7 @@ import {useTheme,useThemedStyles} from "../context/ThemeContext";
 import type {ThemeColors} from "../theme";
 import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import { KeyboardScrollView as ScrollView } from "../components/KeyboardScrollView";
-import { Platform, StyleSheet, View} from "react-native";
+import { StyleSheet, View} from "react-native";
 import { NativePressable as Pressable, NativeText as Text } from "../components/NativeControls";
 const NativeCamera = lazy(() => import("../components/NativeCamera"));
 import { Ionicons } from "@expo/vector-icons";
@@ -23,7 +23,7 @@ export function ScanScreen() {
   const [busy, setBusy] = useState(false);
   const [reference, setReference] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [scanning, setScanning] = useState(Platform.OS !== "web");
+  const [scanning, setScanning] = useState(true);
 
   const handleReference = useCallback(async () => {
     if (lookupInFlight.current || !reference.trim()) return;
@@ -61,7 +61,7 @@ export function ScanScreen() {
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
       <ScreenTitle title="Scan customer QR" subtitle="Cash-out requires the customer’s current QR code." />
 
-      {scanning && Platform.OS !== "web" ? (
+      {scanning ? (
         <Suspense fallback={<Text>Opening camera...</Text>}>
           <NativeCamera onCode={handleBarcode} onManual={() => setScanning(false)} />
         </Suspense>
@@ -79,11 +79,9 @@ export function ScanScreen() {
           </Field>
           <FormError message={error} />
           <PrimaryButton loading={busy} label={busy ? "Looking up…" : "Look up operation"} disabled={busy || !reference.trim()} onPress={handleReference} color={brand.orange} />
-          {Platform.OS !== "web" ? (
             <Pressable onPress={() => setScanning(true)} style={styles.toggleBtn}>
               <Text style={styles.toggleText}>Open camera scanner</Text>
             </Pressable>
-          ) : null}
         </View>
       )}
     </ScrollView>

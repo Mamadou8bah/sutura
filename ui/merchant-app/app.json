@@ -42,6 +42,11 @@
       }
     },
     "owner": "mamadou8bah",
-    "icon": "./assets/app-icon.png"
+    "icon": "./assets/app-icon.png",
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/app-icon.png"
+    }
   }
 }

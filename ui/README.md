@@ -7,6 +7,10 @@ This folder contains four frontend apps:
 - `sutura-agent`: Expo React Native app for agents.
 - `merchant-app`: Expo React Native app for merchants.
 
+All three Expo apps can also be deployed directly to Vercel as installable PWAs.
+Run `npm run build` in the app folder. See [Vercel PWA deployment](../docs/vercel-pwa.md)
+for the three project roots, shared-file setting, API/CORS configuration and iPhone installation.
+
 ## Mobile development (Expo SDK 58)
 
 All three mobile apps use Expo 58, React Native 0.88 and React 19.3. Use Node
