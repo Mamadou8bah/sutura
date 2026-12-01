@@ -12,14 +12,19 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
 public class CorsConfig {
+  private static final List<String> FIRST_PARTY_PWA_ORIGINS = List.of(
+      "https://sutura-customer.vercel.app",
+      "https://sutura-agent.vercel.app",
+      "https://sutura-merchant.vercel.app");
+
   @Bean
   public CorsConfigurationSource corsConfigurationSource(
       @Value("${sutura.cors.allowed-origins:}") String origins,
-      @Value("${sutura.cors.web-origin:}") String webOrigin,
-      @Value("${sutura.cors.pwa-origins:}") String pwaOrigins) {
+      @Value("${sutura.cors.web-origin:}") String webOrigin) {
     CorsConfiguration config = new CorsConfiguration();
     config.setAllowedOrigins(
-        Stream.of(webOrigin, origins, pwaOrigins).flatMap(value -> Arrays.stream(value.split(",")))
+        Stream.concat(FIRST_PARTY_PWA_ORIGINS.stream(),
+                Stream.of(webOrigin, origins).flatMap(value -> Arrays.stream(value.split(","))))
             .map(String::trim).filter(s -> !s.isEmpty()).distinct().toList());
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(

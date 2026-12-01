@@ -19,7 +19,6 @@ import org.springframework.web.context.WebApplicationContext;
       "management.endpoint.health.group.readiness.include=readinessState,db,redis",
       "sutura.cors.allowed-origins=https://app.example.com",
       "sutura.cors.web-origin=https://sutura-wallet.vercel.app",
-      "sutura.cors.pwa-origins=https://sutura-customer.vercel.app,https://sutura-agent.vercel.app,https://sutura-merchant.vercel.app",
       "sutura.payments.approved-payout-recovery-enabled=false"
     })
 @ActiveProfiles("test")

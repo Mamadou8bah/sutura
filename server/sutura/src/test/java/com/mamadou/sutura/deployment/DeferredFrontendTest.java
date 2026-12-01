@@ -12,17 +12,21 @@ import org.springframework.web.server.ResponseStatusException;
 
 class DeferredFrontendTest {
   @Test
-  void emptyFrontendOriginsDenyAllCrossOriginBrowserClients() {
-    var config = new CorsConfig().corsConfigurationSource("", "", "")
+  void emptyAdditionalOriginsKeepOnlyConfirmedFirstPartyPwas() {
+    var config = new CorsConfig().corsConfigurationSource("", "")
         .getCorsConfiguration(new MockHttpServletRequest("OPTIONS", "/api/auth/login"));
     assertNotNull(config);
     assertNull(config.checkOrigin("https://untrusted.invalid"));
-    assertTrue(config.getAllowedOrigins().isEmpty());
+    assertEquals(3, config.getAllowedOrigins().size());
+    assertEquals("https://sutura-customer.vercel.app", config.checkOrigin("https://sutura-customer.vercel.app"));
+    assertEquals("https://sutura-agent.vercel.app", config.checkOrigin("https://sutura-agent.vercel.app"));
+    assertEquals("https://sutura-merchant.vercel.app", config.checkOrigin("https://sutura-merchant.vercel.app"));
+    assertNull(config.checkOrigin("https://sutura-customer.vercel.app.untrusted.invalid"));
   }
 
   @Test
   void firstPartyWebsiteWorksWhenAdditionalOriginListIsEmpty() {
-    var config = new CorsConfig().corsConfigurationSource("", "https://sutura-wallet.vercel.app", "")
+    var config = new CorsConfig().corsConfigurationSource("", "https://sutura-wallet.vercel.app")
         .getCorsConfiguration(new MockHttpServletRequest("OPTIONS", "/api/auth/login"));
     assertNotNull(config);
     assertEquals("https://sutura-wallet.vercel.app", config.checkOrigin("https://sutura-wallet.vercel.app"));
