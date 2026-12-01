@@ -19,6 +19,7 @@ import org.springframework.web.context.WebApplicationContext;
       "management.endpoint.health.group.readiness.include=readinessState,db,redis",
       "sutura.cors.allowed-origins=https://app.example.com",
       "sutura.cors.web-origin=https://sutura-wallet.vercel.app",
+      "sutura.cors.pwa-origins=https://sutura-customer.vercel.app,https://sutura-agent.vercel.app,https://sutura-merchant.vercel.app",
       "sutura.payments.approved-payout-recovery-enabled=false"
     })
 @ActiveProfiles("test")
@@ -61,6 +62,21 @@ class HttpSecurityDeploymentTest {
                 .header("Access-Control-Request-Method", "POST"))
         .andExpect(status().isForbidden())
         .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+  }
+
+  @Test
+  void allThreePwasCanAuthenticateWithoutAllowingOtherVercelProjects() throws Exception {
+    for (String app : java.util.List.of("customer", "agent", "merchant")) {
+      String origin = "https://sutura-" + app + ".vercel.app";
+      mvc.perform(options("/api/auth/login").header("Origin", origin)
+              .header("Access-Control-Request-Method", "POST")
+              .header("Access-Control-Request-Headers", "content-type,authorization"))
+          .andExpect(status().isOk())
+          .andExpect(header().string("Access-Control-Allow-Origin", origin));
+    }
+    mvc.perform(options("/api/auth/login").header("Origin", "https://untrusted-sutura.vercel.app")
+            .header("Access-Control-Request-Method", "POST"))
+        .andExpect(status().isForbidden());
   }
 
   @Test

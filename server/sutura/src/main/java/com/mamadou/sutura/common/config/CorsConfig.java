@@ -15,10 +15,11 @@ public class CorsConfig {
   @Bean
   public CorsConfigurationSource corsConfigurationSource(
       @Value("${sutura.cors.allowed-origins:}") String origins,
-      @Value("${sutura.cors.web-origin:}") String webOrigin) {
+      @Value("${sutura.cors.web-origin:}") String webOrigin,
+      @Value("${sutura.cors.pwa-origins:}") String pwaOrigins) {
     CorsConfiguration config = new CorsConfiguration();
     config.setAllowedOrigins(
-        Stream.concat(Stream.of(webOrigin), Arrays.stream(origins.split(",")))
+        Stream.of(webOrigin, origins, pwaOrigins).flatMap(value -> Arrays.stream(value.split(",")))
             .map(String::trim).filter(s -> !s.isEmpty()).distinct().toList());
     config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     config.setAllowedHeaders(

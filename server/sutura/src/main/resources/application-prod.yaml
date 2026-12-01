@@ -161,6 +161,7 @@ sutura:
   cors:
     web-origin: ${SUTURA_WEB_ORIGIN:https://sutura-wallet.vercel.app}
     allowed-origins: ${SUTURA_CORS_ALLOWED_ORIGINS:}
+    pwa-origins: ${SUTURA_PWA_ORIGINS:https://sutura-customer.vercel.app,https://sutura-agent.vercel.app,https://sutura-merchant.vercel.app}
   notifications:
     alert-email: ${SUTURA_ALERT_EMAIL}
     sms:

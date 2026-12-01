@@ -2,11 +2,11 @@
 
 These are the existing Expo apps exported for the browser, with the same screens and live API. Keep the existing Next.js Vercel project for the website and staff dashboards. Create three additional Vercel projects from `Mamadou8bah/sutura`:
 
-| App | Suggested project name | Root Directory |
+| App | Production URL | Root Directory |
 | --- | --- | --- |
-| Customer | sutura-customer | `ui/sutura-app` |
-| Agent | sutura-agent | `ui/sutura-agent` |
-| Merchant | sutura-merchant | `ui/merchant-app` |
+| Customer | https://sutura-customer.vercel.app | `ui/sutura-app` |
+| Agent | https://sutura-agent.vercel.app | `ui/sutura-agent` |
+| Merchant | https://sutura-merchant.vercel.app | `ui/merchant-app` |
 
 For each project:
 
@@ -14,10 +14,10 @@ For each project:
 2. In Root Directory settings, enable **Include source files outside of the Root Directory in the Build Step**. All three apps use `ui/shared`; exporting only the app directory will fail.
 3. Use Node.js 22 (22.13 or newer), 24 (24.3 or newer), or 26. Set the public environment variable `EXPO_PUBLIC_API_BASE_URL=https://suturagambia.onrender.com` for Production and Preview. The build also uses that URL as its default. Never add database, ModemPay, Sentinel, signing or Firebase admin secrets to Vercel frontend variables.
 4. Deploy. Use the actual assigned production domain if a suggested name is unavailable.
-5. In the **Sutura backend's Render environment**, append the three actual HTTPS origins to `SUTURA_CORS_ALLOWED_ORIGINS`, preserving any existing origins. Use a comma-separated list with no trailing slashes, for example:
+5. Deploy the updated Sutura backend. Its production configuration includes the three confirmed origins above without replacing existing allowed origins. To override those PWA origins, set `SUTURA_PWA_ORIGINS` in Render; add other explicit browser origins through `SUTURA_CORS_ALLOWED_ORIGINS`. Use comma-separated HTTPS origins with no trailing slashes:
 
    ```env
-   SUTURA_CORS_ALLOWED_ORIGINS=https://sutura-customer.vercel.app,https://sutura-agent.vercel.app,https://sutura-merchant.vercel.app
+   SUTURA_PWA_ORIGINS=https://sutura-customer.vercel.app,https://sutura-agent.vercel.app,https://sutura-merchant.vercel.app
    ```
 
    Redeploy the backend after changing its environment. Preview domains need their own explicit origin if you want to sign in there. Do not allow all Vercel domains or use `*`.
