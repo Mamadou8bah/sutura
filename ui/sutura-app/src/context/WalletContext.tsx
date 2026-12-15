@@ -51,7 +51,7 @@ type WalletContextValue = {
   selectedWallet: CustomerWallet;
   depositQr: AgentQrPayload | null;
   withdrawalQr: AgentQrPayload | null;
-  sendMoney: (destination: string, amount: number, walletId?: number) => Promise<OpResult>;
+  sendMoney: (destination: string, amount: number, walletId?: number, feeAmount?: number) => Promise<OpResult>;
   topUp: (amount: number, method: "mobile_money" | "agent", phone: string, walletId?: number) => Promise<OpResult>;
   withdraw: (amount: number, walletId?: number) => Promise<OpResult>;
   refreshData: () => Promise<void>;
@@ -240,14 +240,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [session]);
 
   const sendMoney = useCallback(
-    async (destination: string, amount: number, walletId = selectedWalletId): Promise<OpResult> => {
+    async (destination: string, amount: number, walletId = selectedWalletId, feeAmount = 0): Promise<OpResult> => {
       const authError = requireAuth();
       if (authError) return authError;
 
       const wallet = data.wallets.find((w) => w.id === walletId) ?? selectedWallet;
       if (!wallet.id) return { ok: false, error: "No wallet available" };
       if (!amount || amount <= 0) return { ok: false, error: "Enter a valid amount" };
-      if (amount > wallet.balance) return { ok: false, error: "Insufficient balance" };
+      if (amount + feeAmount > wallet.balance) return { ok: false, error: "Insufficient balance" };
 
       try {
         const phone = normalizePhone(destination);
@@ -261,7 +261,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         const reference = `xfer_${randomUUID()}`;
         const intent: TransferIntent = {
           id: reference, reference, type: "TRANSFER_OUT", counterparty: `Transfer to ${phone}`,
-          amount, currency: wallet.currency, time: new Date().toISOString(), method: "Sutura", category: "TRANSFER",
+          amount, feeAmount, totalDebitAmount: amount + feeAmount,
+          currency: wallet.currency, time: new Date().toISOString(), method: "Sutura", category: "TRANSFER",
           status: "PROCESSING", submissionState: "sending",
         };
         submissions.items = [intent, ...submissions.items];

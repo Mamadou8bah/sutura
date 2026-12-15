@@ -4,6 +4,8 @@ import com.mamadou.sutura.ledger.dto.LedgerPostingRequest;
 import com.mamadou.sutura.ledger.dto.LedgerTraceResponse;
 import com.mamadou.sutura.ledger.enums.LedgerPostingSide;
 import com.mamadou.sutura.ledger.service.LedgerService;
+import com.mamadou.sutura.ledger.service.LedgerAccountService;
+import com.mamadou.sutura.ledger.enums.LedgerAccountType;
 import com.mamadou.sutura.transaction.entity.Transaction;
 import com.mamadou.sutura.transaction.service.TransactionService;
 import com.mamadou.sutura.transfer.dto.TransferRequest;
@@ -23,6 +25,8 @@ import java.util.List;
 public class TransferExecutionService {
 
     private final LedgerService ledgerService;
+    private final LedgerAccountService ledgerAccountService;
+    private final TransferFeeService transferFeeService;
     private final TransactionService transactionService;
     private final WalletLimitService walletLimitService;
     private final com.mamadou.sutura.wallet.repository.WalletTransactionRepository walletTransactions;
@@ -39,6 +43,7 @@ public class TransferExecutionService {
                 destinationWallet,
                 validationResult.getInitiatedBy(),
                 request.getAmount(),
+                validationResult.getFeeAmount(),
                 sourceWallet.getCurrency(),
                 request.getDescription(),
                 request.getReference()
@@ -52,13 +57,24 @@ public class TransferExecutionService {
         // Posting, usage, and product status share the caller's database transaction.
         Wallet source = transaction.getSourceWallet();
         Wallet destination = transaction.getDestinationWallet();
+        BigDecimal feeAmount = transaction.getFeeAmount() == null ? BigDecimal.ZERO : transaction.getFeeAmount();
+        BigDecimal totalDebit = transaction.getAmount().add(feeAmount);
+        List<LedgerPostingRequest.Entry> entries = new java.util.ArrayList<>();
+        entries.add(entry(source.getLedgerAccount().getCode(), LedgerPostingSide.DEBIT, totalDebit, "Transfer debit including fee"));
+        entries.add(entry(destination.getLedgerAccount().getCode(), LedgerPostingSide.CREDIT, transaction.getAmount(), "Transfer credit"));
+        if (feeAmount.signum() > 0) {
+            String revenueAccount = ledgerAccountService.getOrCreateAccountEntity(
+                    transferFeeService.revenueAccountCode(transaction.getCurrency()),
+                    "Customer transfer fee revenue",
+                    LedgerAccountType.REVENUE,
+                    transaction.getCurrency()).getCode();
+            entries.add(entry(revenueAccount, LedgerPostingSide.CREDIT, feeAmount, "Customer transfer fee"));
+        }
         LedgerTraceResponse trace = ledgerService.recordFinancialTransaction(ledgerPostingRequest(
                 transaction.getReference(), transaction.getReference(), transaction.getCurrency(),
-                transaction.getDescription(),
-                entry(source.getLedgerAccount().getCode(), LedgerPostingSide.DEBIT, transaction.getAmount(), "Transfer debit"),
-                entry(destination.getLedgerAccount().getCode(), LedgerPostingSide.CREDIT, transaction.getAmount(), "Transfer credit")));
+                transaction.getDescription(), entries.toArray(LedgerPostingRequest.Entry[]::new)));
         walletTransactions.save(com.mamadou.sutura.wallet.entity.WalletTransaction.builder().wallet(source)
-                .amount(transaction.getAmount()).transactionType("DEBIT").reference(transaction.getReference()).description(transaction.getDescription()).build());
+                .amount(totalDebit).transactionType("DEBIT").reference(transaction.getReference()).description(transaction.getDescription()).build());
         walletTransactions.save(com.mamadou.sutura.wallet.entity.WalletTransaction.builder().wallet(destination)
                 .amount(transaction.getAmount()).transactionType("CREDIT").reference(transaction.getReference()).description(transaction.getDescription()).build());
         walletLimitService.trackDebitUsage(source.getWalletLimit(), transaction.getAmount());

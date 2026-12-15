@@ -237,7 +237,7 @@ class TransferLedgerIntegrationTest {
         assertThat(first.getTransaction().getStatus()).isEqualTo(TransactionStatus.COMPLETED);
         assertThat(replay.isIdempotentReplay()).isTrue();
         assertBalances("50", "50");
-        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(2);
+        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(3);
     }
 
     @Test void unknownPhoneDoesNotDebitSender() {
@@ -291,11 +291,51 @@ class TransferLedgerIntegrationTest {
         var replay = transfers.transfer(request, request.getReference());
         assertThat(first.getTransaction().getStatus()).isEqualTo(TransactionStatus.COMPLETED);
         assertThat(replay.isIdempotentReplay()).isTrue();
-        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(2);
+        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(3);
         assertBalances("50", "50");
         assertThat(walletHistory.findByWalletId(source)).hasSize(1);
         assertThat(walletHistory.findByWalletId(destination)).hasSize(1);
         assertThat(limits.findByWalletId(source).orElseThrow().getAmountSpentToday()).isEqualByComparingTo("50");
+    }
+
+    @Test void customerTransferQuotesAndPostsSevenTenthsPercentFee() {
+        var request = request("10.01");
+        var revenue = accounts.getOrCreateAccountEntity(
+                "PLATFORM:TRANSFER_FEE_REVENUE:GMD", "Customer transfer fee revenue", LedgerAccountType.REVENUE, "GMD");
+        BigDecimal initialRevenueBalance = balances.computeBalance(revenue);
+        var quote = transfers.quote(request);
+        assertThat(quote.feeAmount()).isEqualByComparingTo("0.0701");
+        assertThat(quote.totalDebitAmount()).isEqualByComparingTo("10.0801");
+        assertThat(quote.recipientAmount()).isEqualByComparingTo("10.01");
+
+        var transfer = transfers.transfer(request, request.getReference()).getTransaction();
+        assertThat(transfer.getFeeAmount()).isEqualByComparingTo("0.0701");
+        assertThat(transfer.getTotalDebitAmount()).isEqualByComparingTo("10.0801");
+        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(3);
+        assertBalances("89.99", "10.01");
+
+        assertThat(balances.computeBalance(revenue)).isEqualByComparingTo(initialRevenueBalance.add(new BigDecimal("0.0701")));
+        assertThat(limits.findByWalletId(source).orElseThrow().getAmountSpentToday()).isEqualByComparingTo("10.01");
+    }
+
+    @Test void customerToMerchantTransferDoesNotChargeCustomerTransferFee() {
+        recipient.setRole(Role.MERCHANT);
+        users.save(recipient);
+        var request = request("10");
+
+        var result = transfers.transfer(request, request.getReference());
+
+        assertThat(result.getTransaction().getFeeAmount()).isEqualByComparingTo("0");
+        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(2);
+        assertBalances("90", "10");
+    }
+
+    @Test void transferRequiresBalanceForPrincipalAndFee() {
+        var request = request("99.7");
+
+        assertThatThrownBy(() -> transfers.transfer(request, request.getReference()))
+                .hasMessageContaining("Insufficient wallet balance");
+        assertBalances("100", "0");
     }
 
     @Test void changedRequestCannotReuseAKey() {
@@ -314,7 +354,7 @@ class TransferLedgerIntegrationTest {
         assertBalances("100", "0");
         callback(request.getReference(), "APPROVE", "event-" + UUID.randomUUID());
         callback(request.getReference(), "APPROVE", "event-" + UUID.randomUUID());
-        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(2);
+        assertThat(postings.findByTraceIdOrderByIdAsc(request.getReference())).hasSize(3);
         assertBalances("50", "50");
     }
 
@@ -645,15 +685,40 @@ class TransferLedgerIntegrationTest {
     }
 
     @Test void reversalReplaysOnceAndUnauthorizedCallerCannotReadReceipt() {
+        var revenue = accounts.getOrCreateAccountEntity(
+                "PLATFORM:TRANSFER_FEE_REVENUE:GMD", "Customer transfer fee revenue", LedgerAccountType.REVENUE, "GMD");
+        BigDecimal initialRevenueBalance = balances.computeBalance(revenue);
         var original = transfers.transfer(request("30"), "reverse-original").getTransaction();
         var request = new com.mamadou.sutura.transaction.dto.ReversalRequest();
         request.setIdempotencyKey("reverse-key"); request.setReason("Test refund");
         var result = reversals.reverse(original.getId(), request);
         assertThat(reversals.reverse(original.getId(), request).getId()).isEqualTo(result.getId());
         assertBalances("100", "0");
+        assertThat(balances.computeBalance(revenue)).isEqualByComparingTo(initialRevenueBalance);
         authenticate(recipient);
         assertThatThrownBy(() -> reversals.reverse(original.getId(), request)).hasMessageContaining("source wallet owner");
         assertThatThrownBy(() -> reversals.reverseAsAdmin(original.getId(), request)).hasMessageContaining("Only admins");
+    }
+
+    @Test void adminReversalRefundsCustomerTransferFee() {
+        var revenue = accounts.getOrCreateAccountEntity(
+                "PLATFORM:TRANSFER_FEE_REVENUE:GMD", "Customer transfer fee revenue", LedgerAccountType.REVENUE, "GMD");
+        BigDecimal initialRevenueBalance = balances.computeBalance(revenue);
+        var original = transfers.transfer(request("30"), "admin-reverse-fee-original").getTransaction();
+        var admin = user();
+        admin.setRole(Role.ADMIN);
+        users.save(admin);
+        authenticate(admin);
+        var reversalRequest = new com.mamadou.sutura.transaction.dto.ReversalRequest();
+        reversalRequest.setIdempotencyKey("admin-reverse-fee-" + UUID.randomUUID());
+        reversalRequest.setReason("Fee reversal test");
+
+        var reversed = reversals.reverseAsAdmin(original.getId(), reversalRequest);
+
+        assertThat(reversed.getStatus()).isEqualTo(TransactionStatus.COMPLETED);
+        assertThat(postings.findByTraceIdOrderByIdAsc(reversed.getReference())).hasSize(3);
+        assertBalances("100", "0");
+        assertThat(balances.computeBalance(revenue)).isEqualByComparingTo(initialRevenueBalance);
     }
 
     @Test void competingReversalKeysCannotRefundTwice() throws Exception {
@@ -907,7 +972,25 @@ class TransferLedgerIntegrationTest {
     }
 
     private void assertBalances(String sourceAmount, String destinationAmount) {
-        assertThat(balances.computeBalance(accountRepository.findByCode("WALLET:" + source + ":LIABILITY").orElseThrow())).isEqualByComparingTo(sourceAmount);
+        BigDecimal feesCharged = transactions.findBySourceWalletIdOrDestinationWalletIdOrderByCreatedAtDesc(source, source)
+                .stream()
+                .filter(transaction -> transaction.getType() == com.mamadou.sutura.transaction.enums.TransactionType.TRANSFER)
+                .filter(transaction -> transaction.getStatus() == TransactionStatus.COMPLETED
+                        || transaction.getStatus() == TransactionStatus.REVERSED)
+                .filter(transaction -> transaction.getSourceWallet() != null
+                        && transaction.getSourceWallet().getId().equals(source))
+                .map(transaction -> transaction.getFeeAmount() == null ? BigDecimal.ZERO : transaction.getFeeAmount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal feesRefunded = transactions.findBySourceWalletIdOrDestinationWalletIdOrderByCreatedAtDesc(source, source)
+                .stream()
+                .filter(transaction -> transaction.getType() == com.mamadou.sutura.transaction.enums.TransactionType.TRANSFER_REVERSAL)
+                .filter(transaction -> transaction.getStatus() == TransactionStatus.COMPLETED)
+                .filter(transaction -> transaction.getDestinationWallet() != null
+                        && transaction.getDestinationWallet().getId().equals(source))
+                .map(transaction -> transaction.getFeeAmount() == null ? BigDecimal.ZERO : transaction.getFeeAmount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal adjustedSourceAmount = new BigDecimal(sourceAmount).subtract(feesCharged).add(feesRefunded);
+        assertThat(balances.computeBalance(accountRepository.findByCode("WALLET:" + source + ":LIABILITY").orElseThrow())).isEqualByComparingTo(adjustedSourceAmount);
         assertThat(balances.computeBalance(accountRepository.findByCode("WALLET:" + destination + ":LIABILITY").orElseThrow())).isEqualByComparingTo(destinationAmount);
     }
 

@@ -33,6 +33,7 @@ public class TransactionService {
             Wallet destinationWallet,
             User initiatedBy,
             BigDecimal amount,
+            BigDecimal feeAmount,
             String currency,
             String description,
             String reference
@@ -45,6 +46,7 @@ public class TransactionService {
                 .destinationWallet(destinationWallet)
                 .initiatedBy(initiatedBy)
                 .amount(amount)
+                .feeAmount(feeAmount)
                 .currency(currency)
                 .description(description)
                 .build());
@@ -114,6 +116,7 @@ public class TransactionService {
                 .destinationWallet(original.getSourceWallet())
                 .initiatedBy(initiatedBy)
                 .amount(original.getAmount())
+                .feeAmount(original.getFeeAmount())
                 .currency(original.getCurrency())
                 .description(reason)
                 .parentTransaction(original)

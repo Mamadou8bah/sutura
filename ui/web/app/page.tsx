@@ -15,7 +15,7 @@ const audiences: { icon: IconName; title: string; text: string; href: string; ct
   {
     icon: "wallet",
     title: "Customers",
-    text: "Keep a wallet, send money to other Sutura wallets without a transfer fee, top up with mobile money and withdraw cash at an agent.",
+    text: "Keep a wallet, send money to other Sutura wallets with a clear 0.7% fee, top up with mobile money and withdraw cash at an agent.",
     href: "/signup",
     cta: "Open a wallet",
   },

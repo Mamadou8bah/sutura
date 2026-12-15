@@ -32,6 +32,7 @@ public class TransferValidationService {
   private final TransferRequestValidator transferRequestValidator;
   private final UserRepository userRepository;
   private final WalletService walletService;
+  private final TransferFeeService transferFeeService;
 
   public TransferValidationResult validateForExecution(TransferRequest request) {
     transferRequestValidator.validate(request);
@@ -81,13 +82,20 @@ public class TransferValidationService {
         || request.getAmount().stripTrailingZeros().scale() > 4
         || request.getAmount().compareTo(new BigDecimal("1000000000000")) > 0)
       throw new WalletOperationException("Amount exceeds supported precision or maximum");
+    BigDecimal feeAmount =
+        transferFeeService.calculate(sourceWallet, destinationWallet, request.getAmount());
+    BigDecimal totalDebit = request.getAmount().add(feeAmount);
+    if (totalDebit.compareTo(new BigDecimal("1000000000000")) > 0) {
+      throw new WalletOperationException("Amount exceeds supported precision or maximum");
+    }
     walletLimitService.validateDebit(sourceWallet, request.getAmount());
-    ensureSufficientBalance(sourceWallet, request.getAmount());
+    ensureSufficientBalance(sourceWallet, totalDebit);
 
     return TransferValidationResult.builder()
         .sourceWallet(sourceWallet)
         .destinationWallet(destinationWallet)
         .initiatedBy(currentUser)
+        .feeAmount(feeAmount)
         .build();
   }
 
@@ -104,8 +112,10 @@ public class TransferValidationService {
         lockWallets(
             transaction.getSourceWallet().getId(), transaction.getDestinationWallet().getId());
     validateWallets(locked.sourceWallet(), locked.destinationWallet());
+    BigDecimal feeAmount = transaction.getFeeAmount() == null ? BigDecimal.ZERO : transaction.getFeeAmount();
+    BigDecimal totalDebit = transaction.getAmount().add(feeAmount);
     walletLimitService.validateDebit(locked.sourceWallet(), transaction.getAmount());
-    ensureSufficientBalance(locked.sourceWallet(), transaction.getAmount());
+    ensureSufficientBalance(locked.sourceWallet(), totalDebit);
     transaction.setSourceWallet(locked.sourceWallet());
     transaction.setDestinationWallet(locked.destinationWallet());
   }

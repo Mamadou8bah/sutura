@@ -5,6 +5,8 @@ import com.mamadou.sutura.ledger.dto.LedgerPostingRequest;
 import com.mamadou.sutura.ledger.dto.LedgerTraceResponse;
 import com.mamadou.sutura.ledger.enums.LedgerPostingSide;
 import com.mamadou.sutura.ledger.service.LedgerService;
+import com.mamadou.sutura.ledger.service.LedgerAccountService;
+import com.mamadou.sutura.ledger.enums.LedgerAccountType;
 import com.mamadou.sutura.transaction.dto.ReversalRequest;
 import com.mamadou.sutura.transaction.dto.TransactionResponse;
 import com.mamadou.sutura.transaction.entity.Transaction;
@@ -37,6 +39,8 @@ public class TransferReversalService {
     private final WalletRepository walletRepository;
     private final TransferValidationService transferValidationService;
     private final LedgerService ledgerService;
+    private final LedgerAccountService ledgerAccountService;
+    private final TransferFeeService transferFeeService;
     private final UserRepository userRepository;
     private final com.mamadou.sutura.wallet.repository.WalletTransactionRepository walletTransactions;
     private final com.mamadou.sutura.transaction.repository.TransactionRepository transactions;
@@ -73,16 +77,12 @@ public class TransferReversalService {
                     );
 
                     try {
-                        LedgerTraceResponse trace = ledgerService.recordFinancialTransaction(ledgerPostingRequest(
-                                reversal.getReference(),
-                                original.getReference(),
-                                reversal.getCurrency(),
-                                reversal.getDescription(),
-                                entry(refundSource.getLedgerAccount().getCode(), LedgerPostingSide.DEBIT, reversal.getAmount(), "Admin transfer reversal debit"),
-                                entry(refundDestination.getLedgerAccount().getCode(), LedgerPostingSide.CREDIT, reversal.getAmount(), "Admin transfer reversal credit")
-                        ));
-                        recordMovement(refundSource, reversal, "DEBIT");
-                        recordMovement(refundDestination, reversal, "CREDIT");
+                        BigDecimal feeAmount = reversal.getFeeAmount() == null ? BigDecimal.ZERO : reversal.getFeeAmount();
+                        LedgerTraceResponse trace = postReversal(
+                                original, reversal, refundSource, refundDestination,
+                                "Admin transfer reversal debit", "Admin transfer reversal credit including fee");
+                        recordMovement(refundSource, reversal, "DEBIT", reversal.getAmount());
+                        recordMovement(refundDestination, reversal, "CREDIT", reversal.getAmount().add(feeAmount));
                         Transaction completed = transactionService.completeReversal(original, reversal, trace.getTraceId());
                         idempotencyService.saveKey(key, fingerprint, completed);
                         return transactionService.toResponse(completed);
@@ -126,16 +126,12 @@ public class TransferReversalService {
                     );
 
                     try {
-                        LedgerTraceResponse trace = ledgerService.recordFinancialTransaction(ledgerPostingRequest(
-                                reversal.getReference(),
-                                original.getReference(),
-                                reversal.getCurrency(),
-                                reversal.getDescription(),
-                                entry(refundSource.getLedgerAccount().getCode(), LedgerPostingSide.DEBIT, reversal.getAmount(), "Transfer reversal debit"),
-                                entry(refundDestination.getLedgerAccount().getCode(), LedgerPostingSide.CREDIT, reversal.getAmount(), "Transfer reversal credit")
-                        ));
-                        recordMovement(refundSource, reversal, "DEBIT");
-                        recordMovement(refundDestination, reversal, "CREDIT");
+                        BigDecimal feeAmount = reversal.getFeeAmount() == null ? BigDecimal.ZERO : reversal.getFeeAmount();
+                        LedgerTraceResponse trace = postReversal(
+                                original, reversal, refundSource, refundDestination,
+                                "Transfer reversal debit", "Transfer reversal credit including fee");
+                        recordMovement(refundSource, reversal, "DEBIT", reversal.getAmount());
+                        recordMovement(refundDestination, reversal, "CREDIT", reversal.getAmount().add(feeAmount));
                         Transaction completed = transactionService.completeReversal(original, reversal, trace.getTraceId());
                         idempotencyService.saveKey(key, fingerprint, completed);
                         return transactionService.toResponse(completed);
@@ -144,6 +140,36 @@ public class TransferReversalService {
                         throw exception;
                     }
                 });
+    }
+
+    private LedgerTraceResponse postReversal(
+            Transaction original,
+            Transaction reversal,
+            Wallet refundSource,
+            Wallet refundDestination,
+            String debitDescription,
+            String creditDescription
+    ) {
+        BigDecimal feeAmount = reversal.getFeeAmount() == null ? BigDecimal.ZERO : reversal.getFeeAmount();
+        List<LedgerPostingRequest.Entry> entries = new java.util.ArrayList<>();
+        entries.add(entry(refundSource.getLedgerAccount().getCode(), LedgerPostingSide.DEBIT,
+                reversal.getAmount(), debitDescription));
+        if (feeAmount.signum() > 0) {
+            String revenueAccount = ledgerAccountService.getOrCreateAccountEntity(
+                    transferFeeService.revenueAccountCode(reversal.getCurrency()),
+                    "Customer transfer fee revenue",
+                    LedgerAccountType.REVENUE,
+                    reversal.getCurrency()).getCode();
+            entries.add(entry(revenueAccount, LedgerPostingSide.DEBIT, feeAmount, "Reverse customer transfer fee"));
+        }
+        entries.add(entry(refundDestination.getLedgerAccount().getCode(), LedgerPostingSide.CREDIT,
+                reversal.getAmount().add(feeAmount), creditDescription));
+        return ledgerService.recordFinancialTransaction(ledgerPostingRequest(
+                reversal.getReference(),
+                original.getReference(),
+                reversal.getCurrency(),
+                reversal.getDescription(),
+                entries.toArray(LedgerPostingRequest.Entry[]::new)));
     }
 
     private void validateOriginalForAdmin(Transaction original) {
@@ -174,9 +200,9 @@ public class TransferReversalService {
         }
     }
 
-    private void recordMovement(Wallet wallet, Transaction transaction, String side) {
+    private void recordMovement(Wallet wallet, Transaction transaction, String side, BigDecimal amount) {
         walletTransactions.save(com.mamadou.sutura.wallet.entity.WalletTransaction.builder().wallet(wallet)
-                .amount(transaction.getAmount()).transactionType(side).reference(transaction.getReference())
+                .amount(amount).transactionType(side).reference(transaction.getReference())
                 .description(transaction.getDescription()).build());
     }
 

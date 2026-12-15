@@ -23,6 +23,8 @@ export type TransactionResponse = {
   type: string;
   status: string;
   amount: number;
+  feeAmount?: number;
+  totalDebitAmount?: number;
   currency: string;
   description: string;
   createdAt: string;
@@ -33,6 +35,14 @@ export type TransactionResponse = {
 export type TransferResponse = {
   transaction: TransactionResponse;
   idempotentReplay: boolean;
+};
+
+export type TransferFeeQuote = {
+  amount: number;
+  feeAmount: number;
+  totalDebitAmount: number;
+  recipientAmount: number;
+  currency: string;
 };
 
 export type DepositResponse = {
@@ -98,6 +108,16 @@ export const walletApi = {
     apiRequest<TransferResponse>("/api/v1/transfers", {
       method: "POST",
       headers: payload.reference ? { "Idempotency-Key": payload.reference } : {},
+      body: JSON.stringify(payload),
+    }),
+
+  quoteTransfer: (payload: {
+    destinationWalletId: number;
+    sourceWalletId?: number;
+    amount: number;
+  }) =>
+    apiRequest<TransferFeeQuote>("/api/v1/transfers/quote", {
+      method: "POST",
       body: JSON.stringify(payload),
     }),
 

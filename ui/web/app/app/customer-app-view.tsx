@@ -5,7 +5,7 @@ import { clearAuthSession, getAuthSession, type AppSession } from "../../lib/aut
 import { clearDemoSession } from "../../lib/demo-auth";
 import { buildAgentQrPayload, type AgentQrPayload } from "../../lib/agent-qr";
 import type { CustomerDashboardData, CustomerTransaction, CustomerWallet } from "../../lib/mock/customer-dashboard";
-import { walletApi, type TransactionResponse } from "../../lib/wallet-api";
+import { walletApi, type TransactionResponse, type TransferFeeQuote } from "../../lib/wallet-api";
 import { AgentQrPreview } from "../dashboard/agent-qr-preview";
 import { SuturaLoader } from "../components/sutura-loader";
 import {
@@ -332,6 +332,9 @@ function SendFlow({ wallet, onComplete, onBack }: { wallet: CustomerWallet; onCo
   const [form, setForm] = useState({ destination: "", amount: "", note: "" });
   const [errors, setErrors] = useState<{ destination?: string; amount?: string }>({});
   const [step, setStep] = useState<"form" | "review" | "receipt">("form");
+  const [feeQuote, setFeeQuote] = useState<TransferFeeQuote | null>(null);
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const quoteAttempt = useRef(0);
   const [receipt, setReceipt] = useState<{ status: string; reference: string; time: string; replay: boolean } | null>(null);
   const write = useWriteAttempt("xfer");
 
@@ -339,20 +342,39 @@ function SendFlow({ wallet, onComplete, onBack }: { wallet: CustomerWallet; onCo
   const destId = Number(form.destination.trim());
 
   function edit(patch: Partial<typeof form>) {
+    quoteAttempt.current += 1;
+    setQuoteBusy(false);
     setForm((f) => ({ ...f, ...patch }));
+    setFeeQuote(null);
     write.resetKey(); // new details, new attempt
     write.clear();
   }
 
-  function review(e: React.FormEvent) {
+  async function review(e: React.FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
     if (!/^\d+$/.test(form.destination.trim())) next.destination = "Enter the recipient's wallet ID (numbers only).";
     else if (destId === wallet.id) next.destination = "You can't send money to the same wallet.";
     if (amount === null) next.amount = "Enter an amount greater than 0, with up to 2 decimals.";
-    else if (amount > wallet.balance) next.amount = `That's more than your available ${wallet.currency} ${wallet.balance.toFixed(2)}.`;
     setErrors(next);
-    if (Object.keys(next).length === 0) setStep("review");
+    if (Object.keys(next).length > 0) return;
+    const attempt = ++quoteAttempt.current;
+    setQuoteBusy(true);
+    try {
+      const quote = await walletApi.quoteTransfer({
+        sourceWalletId: wallet.id,
+        destinationWalletId: destId,
+        amount: amount!,
+      });
+      if (attempt !== quoteAttempt.current) return;
+      setFeeQuote(quote);
+      setStep("review");
+    } catch (error) {
+      if (attempt !== quoteAttempt.current) return;
+      setErrors({ amount: errorText(error, "Could not quote transfer fee.") });
+    } finally {
+      if (attempt === quoteAttempt.current) setQuoteBusy(false);
+    }
   }
 
   async function confirm() {
@@ -379,7 +401,7 @@ function SendFlow({ wallet, onComplete, onBack }: { wallet: CustomerWallet; onCo
     if (status !== "PENDING") toast("Transfer sent");
   }
 
-  if (step === "receipt" && receipt && amount !== null) {
+  if (step === "receipt" && receipt && amount !== null && feeQuote) {
     const pending = receipt.status === "PENDING";
     return (
       <>
@@ -391,7 +413,8 @@ function SendFlow({ wallet, onComplete, onBack }: { wallet: CustomerWallet; onCo
           items={[
             { label: "To wallet", value: `#${destId}` },
             { label: "Amount", value: <Money amount={amount} currency={wallet.currency} />, emphasis: true },
-            { label: "Sutura fee", value: "None" },
+            { label: "Sutura fee (0.7%)", value: <Money amount={feeQuote.feeAmount} currency={wallet.currency} /> },
+            { label: "Total debit", value: <Money amount={feeQuote.totalDebitAmount} currency={wallet.currency} />, emphasis: true },
             { label: "Time", value: formatDateTime(receipt.time) },
           ]}
           note={
@@ -407,7 +430,7 @@ function SendFlow({ wallet, onComplete, onBack }: { wallet: CustomerWallet; onCo
     );
   }
 
-  if (step === "review" && amount !== null) {
+  if (step === "review" && amount !== null && feeQuote) {
     return (
       <>
         <ViewHeader title="Check the transfer" description="Nothing is sent until you confirm." />
@@ -418,8 +441,9 @@ function SendFlow({ wallet, onComplete, onBack }: { wallet: CustomerWallet; onCo
                 { label: "From", value: `${wallet.name} #${wallet.id}` },
                 { label: "To wallet", value: `#${destId}` },
                 { label: "Amount", value: <Money amount={amount} currency={wallet.currency} /> },
-                { label: "Sutura fee", value: "None" },
-                { label: "Recipient gets", value: <Money amount={amount} currency={wallet.currency} />, emphasis: true },
+                { label: "Sutura fee (0.7%)", value: <Money amount={feeQuote.feeAmount} currency={wallet.currency} /> },
+                { label: "Total debit", value: <Money amount={feeQuote.totalDebitAmount} currency={wallet.currency} />, emphasis: true },
+                { label: "Recipient gets", value: <Money amount={feeQuote.recipientAmount} currency={wallet.currency} /> },
                 ...(form.note.trim() ? [{ label: "Note", value: form.note.trim() }] : []),
               ]}
             />
@@ -483,7 +507,7 @@ function SendFlow({ wallet, onComplete, onBack }: { wallet: CustomerWallet; onCo
               onChange={(e) => edit({ note: e.target.value })}
             />
           </Field>
-          <Button type="submit" size="lg" className="w-full">
+          <Button type="submit" size="lg" className="w-full" busy={quoteBusy} disabled={quoteBusy}>
             Review transfer
           </Button>
         </Card>

@@ -73,6 +73,10 @@ public class Transaction {
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal amount;
 
+    @Builder.Default
+    @Column(name = "fee_amount", nullable = false, precision = 19, scale = 4)
+    private BigDecimal feeAmount = BigDecimal.ZERO;
+
     @Column(nullable = false, length = 3)
     private String currency;
 
@@ -120,6 +124,9 @@ public class Transaction {
 
     @PrePersist
     public void onCreate() {
+        if (feeAmount == null) {
+            feeAmount = BigDecimal.ZERO;
+        }
         if (currency != null) {
             currency = currency.toUpperCase();
         }

@@ -20,6 +20,8 @@ public class TransactionResponse {
     private String sourceName;
     private String destinationName;
     private BigDecimal amount;
+    private BigDecimal feeAmount;
+    private BigDecimal totalDebitAmount;
     private String currency;
     private String description;
     private String sentinelRecommendation;

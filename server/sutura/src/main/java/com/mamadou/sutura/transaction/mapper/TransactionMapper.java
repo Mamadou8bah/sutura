@@ -23,6 +23,8 @@ public class TransactionMapper {
                 .sourceName(ownerName(transaction.getSourceWallet()))
                 .destinationName(ownerName(transaction.getDestinationWallet()))
                 .amount(transaction.getAmount())
+                .feeAmount(feeAmount(transaction))
+                .totalDebitAmount(totalDebitAmount(transaction))
                 .currency(transaction.getCurrency())
                 .description(transaction.getDescription())
                 .sentinelRecommendation(transaction.getSentinelRecommendation())
@@ -46,6 +48,8 @@ public class TransactionMapper {
                 .destinationWalletId(walletId(transaction.getDestinationWallet()))
                 .initiatedById(transaction.getInitiatedBy() == null ? null : transaction.getInitiatedBy().getId())
                 .amount(transaction.getAmount())
+                .feeAmount(feeAmount(transaction))
+                .totalDebitAmount(totalDebitAmount(transaction))
                 .currency(transaction.getCurrency())
                 .description(transaction.getDescription())
                 .ledgerTraceId(transaction.getLedgerTraceId())
@@ -68,6 +72,16 @@ public class TransactionMapper {
 
     private Long walletId(com.mamadou.sutura.wallet.entity.Wallet wallet) {
         return wallet == null ? null : wallet.getId();
+    }
+
+    private java.math.BigDecimal feeAmount(Transaction transaction) {
+        return transaction.getFeeAmount() == null ? java.math.BigDecimal.ZERO : transaction.getFeeAmount();
+    }
+
+    private java.math.BigDecimal totalDebitAmount(Transaction transaction) {
+        return transaction.getType() == com.mamadou.sutura.transaction.enums.TransactionType.TRANSFER
+                ? transaction.getAmount().add(feeAmount(transaction))
+                : transaction.getAmount();
     }
 
     private boolean isReversible(Transaction transaction) {

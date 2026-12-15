@@ -45,14 +45,18 @@ export function AuthShell({ heading, description, children, footerText, footerLi
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-ink">Sent to Awa Jallow</p>
-                  <p className="text-xs text-ink-3">Wallet transfer · No fee</p>
+                  <p className="text-xs text-ink-3">Wallet transfer · 0.7% fee</p>
                 </div>
                 <p className="text-lg font-semibold text-ink tabular-nums">GMD 1,200.00</p>
               </div>
               <dl className="mt-4 space-y-1.5 border-t border-line pt-3 text-xs tabular-nums">
                 <div className="flex justify-between">
                   <dt className="text-ink-2">Debit · Your wallet</dt>
-                  <dd>1,200.00</dd>
+                  <dd>1,208.40</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-ink-2">Sutura fee</dt>
+                  <dd>8.40</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-ink-2">Credit · Recipient wallet</dt>

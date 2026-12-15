@@ -486,7 +486,7 @@ Base URL (local): `http://localhost:5000`
 | Auth | `/api/auth` | Register, login, refresh, logout, API keys |
 | Merchant registration | `/api/auth/merchant/register` | Staged onboarding |
 | Wallets | `/api/v1/wallets` | List/create, balance; admin credit/debit |
-| Transfers | `/api/v1/transfers` | Wallet-to-wallet |
+| Transfers | `/api/v1/transfers` | Wallet-to-wallet; `POST /api/v1/transfers/quote` returns the fee and total debit |
 | Deposits | `/api/v1/deposits` | Create / track deposits |
 | Withdrawals | `/api/v1/withdrawals` | Create / track withdrawals |
 | Payment links | `/api/v1/payment-links` | Merchant collections |
@@ -499,6 +499,12 @@ Base URL (local): `http://localhost:5000`
 | Risk | `/api/v1/risk` | Flags and summaries |
 
 For request/response shapes and deeper endpoint notes, see [`server/README.md`](server/README.md).
+
+Customer-to-customer transfers charge 0.7% of the requested amount in addition
+to the transfer amount. The recipient receives the requested amount; the sender
+confirms the server-calculated fee and total debit before submission. The fee is
+rounded to four decimal places and posted to transfer-fee revenue. Merchant and
+payment-link flows are excluded from this customer transfer fee.
 
 ---
 

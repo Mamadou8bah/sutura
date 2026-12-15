@@ -1,5 +1,12 @@
 # Merchant and agent workflows
 
+Customer-to-customer wallet transfers charge a 0.7% Sutura fee on top of the
+requested transfer amount. The recipient receives the requested amount; the
+sender's review screen shows the server-calculated fee and total debit before
+confirmation. Fees are rounded to the ledger's four-decimal precision and
+posted to the platform's transfer-fee revenue ledger account. Merchant and
+payment-link flows are not charged this customer transfer fee.
+
 The merchant app now has Home, Collections, Activity and More tabs, using the public app's typography, amber actions, neutral surfaces and persisted light/dark/system appearance.
 
 ## Merchant

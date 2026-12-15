@@ -268,10 +268,16 @@ async function buildReceiptPdfBytes(
   drawDashedLine(page, y, slate300);
   y -= 28;
 
-  drawCentered(page, "TOTAL AMOUNT", y, 8, bold, slate500);
+  drawCentered(page, credit ? "AMOUNT RECEIVED" : txn.feeAmount ? "TOTAL DEBIT" : "TOTAL AMOUNT", y, 8, bold, slate500);
   y -= 26;
-  drawCentered(page, `${sign}${formatMoney(txn.amount, txn.currency)}`, y, 24, bold, slate900);
+  const total = !credit && txn.feeAmount ? (txn.totalDebitAmount ?? txn.amount + txn.feeAmount) : txn.amount;
+  drawCentered(page, `${sign}${formatMoney(total, txn.currency, 4)}`, y, 24, bold, slate900);
   y -= 28;
+  if (!credit && txn.feeAmount && txn.feeAmount > 0) {
+    y = drawLabelValue(page, "Transfer amount", formatMoney(txn.amount, txn.currency, 4), y, regular, bold, { slate500, slate900 });
+    y = drawLabelValue(page, "Sutura fee (0.7%)", formatMoney(txn.feeAmount, txn.currency, 4), y, regular, bold, { slate500, slate900 });
+    y -= 8;
+  }
 
   drawDashedLine(page, y, slate300);
   y -= 18;

@@ -13,6 +13,8 @@ export function toActivity(t: TransactionResponse, ownedWalletIds: number[]): Cu
     counterparty: transfer
       ? (outgoing ? t.destinationName : t.sourceName) || (outgoing ? `Wallet ${t.destinationWalletId ?? "recipient"}` : `Wallet ${t.sourceWalletId ?? "sender"}`)
       : t.description || t.reference, amount: Number(t.amount), currency: t.currency,
+    feeAmount: outgoing && t.type === "TRANSFER" ? Number(t.feeAmount ?? 0) : 0,
+    totalDebitAmount: outgoing ? Number(t.totalDebitAmount ?? t.amount) : Number(t.amount),
     status: transfer && t.status === "PENDING"
       ? t.sentinelRecommendation?.toLowerCase() === "review" ? "UNDER_REVIEW" : "PROCESSING"
       : t.status as CustomerTransaction["status"],

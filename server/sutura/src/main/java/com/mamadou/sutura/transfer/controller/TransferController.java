@@ -3,6 +3,7 @@ package com.mamadou.sutura.transfer.controller;
 import com.mamadou.sutura.transaction.dto.ReversalRequest;
 import com.mamadou.sutura.transaction.dto.TransactionResponse;
 import com.mamadou.sutura.transfer.dto.TransferListItem;
+import com.mamadou.sutura.transfer.dto.TransferFeeQuote;
 import com.mamadou.sutura.transfer.dto.TransferRequest;
 import com.mamadou.sutura.transfer.dto.TransferResponse;
 import com.mamadou.sutura.transfer.service.TransferReversalService;
@@ -33,6 +34,11 @@ public class TransferController {
     @GetMapping
     public ResponseEntity<List<TransferListItem>> listTransfers(@AuthenticationPrincipal User currentUser) {
         return ResponseEntity.ok(transferService.listForCurrentUser());
+    }
+
+    @PostMapping("/quote")
+    public ResponseEntity<TransferFeeQuote> quote(@Valid @RequestBody TransferRequest request) {
+        return ResponseEntity.ok(transferService.quote(request));
     }
 
     @PostMapping

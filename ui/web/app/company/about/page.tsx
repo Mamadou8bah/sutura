@@ -14,7 +14,7 @@ export default function AboutPage() {
     >
       <ContentBlock title="What we build">
         <p>
-          Sutura connects customer checkout, merchant collections, free wallet-to-wallet transfers, developer APIs, and
+          Sutura connects customer checkout, merchant collections, wallet-to-wallet transfers with transparent fees, developer APIs, and
           admin controls in one platform. The ledger is designed for clear balances, observable transactions, and
           operational review.
         </p>

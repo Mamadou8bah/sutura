@@ -9,6 +9,8 @@ export type CustomerTransaction = {
   type: CustomerTransactionType;
   counterparty: string;
   amount: number;
+  feeAmount?: number;
+  totalDebitAmount?: number;
   currency: string;
   status: TransactionStatus;
   method: string;

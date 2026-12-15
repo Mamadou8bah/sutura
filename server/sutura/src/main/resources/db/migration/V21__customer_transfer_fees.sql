@@ -1,0 +1,2 @@
+ALTER TABLE transactions
+    ADD COLUMN fee_amount NUMERIC(19, 4) NOT NULL DEFAULT 0;

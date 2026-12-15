@@ -7,7 +7,7 @@ import { useTheme, useThemedStyles } from "../context/ThemeContext";
 import type { ThemeColors } from "../theme";
 import type { CustomerTransaction } from "../types";
 import { useWallet } from "../context/WalletContext";
-import { formatTimestamp } from "../utils/format";
+import { formatMoney, formatTimestamp } from "../utils/format";
 import { shareTransactionReceiptPdf } from "../utils/receiptPdf";
 import { isCreditTransaction, transactionTypeLabel } from "../utils/transactionDetails";
 import { NativeText as Text } from "./NativeControls";
@@ -70,6 +70,10 @@ function TransactionReceipt({ txn, onClose, owner }: {
         <DetailRow label="Date and time" value={formatTimestamp(txn.time)} />
         <DetailRow label="Transaction type" value={transactionTypeLabel(txn.type)} />
         <DetailRow label="Payment method" value={txn.method} />
+        {txn.type === "TRANSFER_OUT" && (txn.feeAmount ?? 0) > 0 && <>
+          <DetailRow label="Sutura fee (0.7%)" value={formatMoney(txn.feeAmount ?? 0, txn.currency, 4)} />
+          <DetailRow label="Total debited" value={formatMoney(txn.totalDebitAmount ?? txn.amount, txn.currency, 4)} />
+        </>}
         <DetailRow label="Reference" value={txn.reference ?? txn.id} />
       </View>
       {transferStatusMessage(txn) && <Text accessibilityLiveRegion="polite" style={styles.detailLabel}>{transferStatusMessage(txn)}</Text>}

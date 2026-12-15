@@ -8,6 +8,7 @@ import com.mamadou.sutura.transaction.repository.TransactionRepository;
 import com.mamadou.sutura.transaction.service.IdempotencyService;
 import com.mamadou.sutura.transaction.service.TransactionService;
 import com.mamadou.sutura.transfer.dto.TransferListItem;
+import com.mamadou.sutura.transfer.dto.TransferFeeQuote;
 import com.mamadou.sutura.transfer.dto.TransferRequest;
 import com.mamadou.sutura.transfer.dto.TransferResponse;
 import com.mamadou.sutura.transfer.dto.TransferValidationResult;
@@ -36,6 +37,17 @@ public class TransferService {
     private final TransferComplianceService transferComplianceService;
     private final TransferFailureRecorder failureRecorder;
     private final com.mamadou.sutura.transfer.repository.TransferJobRepository transferJobs;
+
+    @Transactional
+    public TransferFeeQuote quote(TransferRequest request) {
+        TransferValidationResult validation = transferValidationService.validateForExecution(request);
+        return new TransferFeeQuote(
+                request.getAmount(),
+                validation.getFeeAmount(),
+                request.getAmount().add(validation.getFeeAmount()),
+                request.getAmount(),
+                validation.getSourceWallet().getCurrency());
+    }
 
     @Transactional(readOnly = true)
     public List<TransferListItem> listForCurrentUser() {
@@ -91,7 +103,7 @@ public class TransferService {
                         TransferValidationResult validationResult = transferValidationService.validateForExecution(request);
                         Transaction transaction = transactionService.createPendingTransfer(
                                 validationResult.getSourceWallet(), validationResult.getDestinationWallet(),
-                                validationResult.getInitiatedBy(), request.getAmount(),
+                                validationResult.getInitiatedBy(), request.getAmount(), validationResult.getFeeAmount(),
                                 validationResult.getSourceWallet().getCurrency(), request.getDescription(), request.getReference());
                         if (background) {
                             transferJobs.save(new com.mamadou.sutura.transfer.entity.TransferJob(transaction.getId()));

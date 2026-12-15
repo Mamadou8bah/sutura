@@ -3,7 +3,7 @@ import { SwipeToConfirm } from "../components/SwipeToConfirm";
 import { ContactSuggestions } from "../components/ContactSuggestions";
 import { useHardwareBack } from "../hooks/useBackNavigation";
 import { ReviewCard, ReviewRow } from "../components/Review";
-import { SUTURA_FEE } from "../utils/fees";
+import { api, type TransferFeeQuote } from "../api/client";
 import { formatMoney } from "../utils/format";
 import { isValidAmount, isPhoneDraft, normalizePhone } from "../utils/inputValidation";
 import { BackHeader } from "../components/AppHeader";
@@ -39,10 +39,12 @@ export function SendScreen() {
   const [destination, setDestination] = useState("");
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [feeQuote, setFeeQuote] = useState<TransferFeeQuote | null>(null);
 
   const [reviewing, setReviewing] = useState(false);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const quoteAttempt = useRef(0);
   useHardwareBack(() => {
     if (busy) return true;
     if (reviewing) { setReviewing(false); return true; }
@@ -58,25 +60,41 @@ export function SendScreen() {
     Keyboard.dismiss();
     submitting.current = true; setBusy(true); setError(null);
     try {
-      const result = await sendMoney(destination.trim(), Number(amount), selectedWalletId);
+      const result = await sendMoney(destination.trim(), Number(amount), selectedWalletId, feeQuote?.feeAmount ?? 0);
       if (!result.ok) setError(formatFraudError(result.error ?? "Transfer failed"));
     } finally { submitting.current = false; setBusy(false); }
   };
 
-  const review = () => {
+  const review = async () => {
     if (!isValidAmount(amount.trim())) { setError("Enter a valid amount with at most four decimal places."); return; }
     if (!normalizePhone(destination)) { setError("Enter a valid recipient phone number, including its country code."); return; }
-    if (Number(amount) + SUTURA_FEE > selectedWallet.balance) { setError(`Insufficient balance. Available: ${formatMoney(selectedWallet.balance, selectedWallet.currency)}.`); return; }
-    Keyboard.dismiss(); setError(null); setReviewing(true);
+    const attempt = ++quoteAttempt.current;
+    Keyboard.dismiss(); setError(null); setBusy(true);
+    try {
+      const quote = await api.quoteTransfer({
+        recipientPhone: normalizePhone(destination) ?? undefined,
+        sourceWalletId: selectedWalletId,
+        amount: Number(amount),
+      });
+      if (attempt !== quoteAttempt.current) return;
+      setFeeQuote(quote);
+      setReviewing(true);
+    } catch (quoteError) {
+      if (attempt !== quoteAttempt.current) return;
+      setError(formatFraudError(quoteError instanceof Error ? quoteError.message : "Could not quote transfer fee"));
+    } finally {
+      if (attempt === quoteAttempt.current) setBusy(false);
+    }
   };
-  const confirmation = reviewing && <SelectionSheet visible title="Confirm Transfer" onClose={() => {
+  const confirmation = reviewing && feeQuote && <SelectionSheet visible title="Confirm Transfer" onClose={() => {
     if (!busy) { setReviewing(false); setError(null); }
   }}>
     <View style={{ gap: 12 }}>
       <ReviewCard>
         <ReviewRow label="You send" value={formatMoney(Number(amount), selectedWallet.currency, 4)} emphasis money />
-        <ReviewRow label="Sutura fee" value={formatMoney(SUTURA_FEE, selectedWallet.currency)} money />
-        <ReviewRow label="Recipient gets" value={formatMoney(Number(amount) - SUTURA_FEE, selectedWallet.currency, 4)} money />
+        <ReviewRow label="Sutura fee (0.7%)" value={formatMoney(feeQuote.feeAmount, selectedWallet.currency, 4)} money />
+        <ReviewRow label="Total debit" value={formatMoney(feeQuote.totalDebitAmount, selectedWallet.currency, 4)} money />
+        <ReviewRow label="Recipient gets" value={formatMoney(feeQuote.recipientAmount, selectedWallet.currency, 4)} money />
         <ReviewRow label="To phone number" value={normalizePhone(destination) ?? destination} />
         <ReviewRow label="From wallet" value={`${selectedWallet.name} · ${selectedWallet.currency}`} last />
       </ReviewCard>
@@ -95,7 +113,10 @@ export function SendScreen() {
             placeholder="e.g. +220 700 0002"
             value={destination}
             onChangeText={(v) => {
+              quoteAttempt.current += 1;
+              setBusy(false);
               if (isPhoneDraft(v)) setDestination(v);
+              setFeeQuote(null);
               setError(null);
             }}
             inputMode="tel"
@@ -108,12 +129,12 @@ export function SendScreen() {
 
         <ContactSuggestions value={destination} onSelect={phone => { setDestination(phone); setError(null); Keyboard.dismiss(); }} />
 
-        <AmountHero amount={amount} onChange={setAmount} currency={selectedWallet.currency} />
+        <AmountHero amount={amount} onChange={(value) => { quoteAttempt.current += 1; setBusy(false); setAmount(value); setFeeQuote(null); setError(null); }} currency={selectedWallet.currency} />
         <WalletPicker compact wallets={data.wallets} selectedId={selectedWalletId}
-          onSelect={setSelectedWalletId} hidden={balanceHidden} />
+          onSelect={(id) => { quoteAttempt.current += 1; setBusy(false); setSelectedWalletId(id); setFeeQuote(null); }} hidden={balanceHidden} />
 
         <FormError message={error} />
-        <SubmitButton loading={busy} disabled={!amount.trim() || !destination.trim() || !selectedWallet.id} label="Continue" onPress={review} />
+        <SubmitButton loading={busy} disabled={!amount.trim() || !destination.trim() || !selectedWallet.id} label="Continue" onPress={() => void review()} />
       </OperationScreen>
       {confirmation}
     </KeyboardAvoidingView>
