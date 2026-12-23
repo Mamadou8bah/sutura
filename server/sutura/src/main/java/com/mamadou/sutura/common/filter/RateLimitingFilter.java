@@ -41,13 +41,16 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             long rateLimit = getRateLimitForEndpoint(requestPath);
             String bucketKey = "ip:" + clientIp + ":" + endpointBucket(requestPath);
 
-            if (!distributedRateLimiter.tryConsume(bucketKey, rateLimit, Duration.ofMinutes(1))) {
-                response.setStatus(429);
-                response.setHeader("Retry-After","60");
+            DistributedRateLimiter.Decision decision =
+                    distributedRateLimiter.check(bucketKey, rateLimit, Duration.ofMinutes(1));
+            if (decision != DistributedRateLimiter.Decision.ALLOWED) {
+                boolean unavailable = decision == DistributedRateLimiter.Decision.UNAVAILABLE;
+                response.setStatus(unavailable ? HttpServletResponse.SC_SERVICE_UNAVAILABLE : 429);
+                response.setHeader("Retry-After", unavailable ? "30" : "60");
                 response.setContentType("application/json");
-                response.getWriter().write(
-                        "{\"success\":false,\"message\":\"Rate limit exceeded. Try again in 1 minute.\"}"
-                );
+                response.getWriter().write(unavailable
+                        ? "{\"success\":false,\"message\":\"Sign-in is temporarily unavailable. Please try again shortly.\"}"
+                        : "{\"success\":false,\"message\":\"Rate limit exceeded. Try again in 1 minute.\"}");
                 return;
             }
         }

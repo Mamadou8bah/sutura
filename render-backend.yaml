@@ -68,8 +68,12 @@ services:
     value: resend
   - key: SPRING_DATASOURCE_URL
     sync: false
+  - key: MODEMPAY_API_KEY
+    sync: false
+  - key: MODEMPAY_WEBHOOK_SIGNING_SECRET
+    sync: false
   - key: MODEMPAY_ENABLED
-    value: 'false'
+    value: 'true'
 - type: keyvalue
   name: sutura-cache
   plan: free
