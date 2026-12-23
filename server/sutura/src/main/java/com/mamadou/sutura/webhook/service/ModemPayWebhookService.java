@@ -44,9 +44,11 @@ public class ModemPayWebhookService {
             if ((!live && !test) || d.getTestMode() == null || d.getTestMode() != test)
                 throw new SecurityException("Webhook mode does not match the configured payment account");
         }
-        if ((d.getReference() == null || d.getReference().isBlank()) && d.getMetadata() != null) {
+        if (d.getMetadata() != null) {
             Object reference = d.getMetadata().get("sutura_reference");
-            if (reference instanceof String value) d.setReference(value);
+            // The provider's own reference identifies its payment intent. Sutura's
+            // metadata reference identifies the ledger deposit and must take priority.
+            if (reference instanceof String value && !value.isBlank()) d.setReference(value.trim());
         }
         return payload;
     }

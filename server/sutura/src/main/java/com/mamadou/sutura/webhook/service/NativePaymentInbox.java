@@ -37,10 +37,24 @@ public class NativePaymentInbox {
         String id;
         try { id = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8))); }
         catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
-        if (events.findByProviderAndExternalEventId("MODEMPAY_NATIVE", id).isPresent()) return;
         String reference = payload.getData().getReference();
         boolean relevant = reference != null && !reference.isBlank()
             && (!payload.getEvent().startsWith("charge.") || deposits.findByReferenceIgnoreCase(reference).isPresent());
+        var existing = events.findByProviderAndExternalEventId("MODEMPAY_NATIVE", id);
+        if (existing.isPresent()) {
+            var receipt = existing.get();
+            // A prior provider reference mismatch may have left a genuine paid charge
+            // ignored. Re-evaluate that receipt when ModemPay retries it after the
+            // Sutura metadata reference has been resolved correctly.
+            if (relevant && "IGNORED".equals(receipt.getStatus())) {
+                receipt.setExternalReference(reference);
+                receipt.setStatus("RECEIVED");
+                receipt.setFailureReason(null);
+                receipt.setNextAttemptAt(LocalDateTime.now());
+                events.save(receipt);
+            }
+            return;
+        }
         events.save(WebhookEvent.builder().provider("MODEMPAY_NATIVE").externalEventId(id)
             .eventType(payload.getEvent()).externalReference(reference)
             .status(relevant ? "RECEIVED" : "IGNORED").rawPayload(raw).attempts(0)
